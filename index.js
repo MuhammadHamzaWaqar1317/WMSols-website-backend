@@ -16,7 +16,7 @@ const storage = multer.diskStorage({
 });
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   fileFilter: (req, file, cb) => {
     const allowed = /pdf|doc|docx/;
@@ -123,10 +123,15 @@ app.post("/contact", async (req, res) => {
 });
 
 app.post("/general-application", upload.single("resume"), async (req, res) => {
-  const resume = req.file;
-
   try {
+    const resume = req.file;
     const { name, email } = req.body;
+
+    if (!resume) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Resume is required" });
+    }
 
     const html = `
       <div style="font-family: Arial, sans-serif; color: #333;">
@@ -136,21 +141,11 @@ app.post("/general-application", upload.single("resume"), async (req, res) => {
         <div style="padding: 20px; background-color: #f9f9f9; border-radius: 0 0 5px 5px;">
           <h3 style="color: #0d6efd;">New Resume Submission</h3>
           <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-            <tr>
-              <td style="font-weight: bold; padding: 4px 8px; width: 120px;">Name:</td>
-              <td style="padding: 4px 8px;">${name}</td>
-            </tr>
-            <tr>
-              <td style="font-weight: bold; padding: 4px 8px;">Email:</td>
-              <td style="padding: 4px 8px;">${email}</td>
-            </tr>
-            <tr>
-              <td style="font-weight: bold; padding: 4px 8px;">Message:</td>
-              <td style="padding: 4px 8px;">User submitted resume via Careers CTA form.</td>
-            </tr>
+            <tr><td style="font-weight:bold;padding:4px 8px;width:120px;">Name:</td><td>${name}</td></tr>
+            <tr><td style="font-weight:bold;padding:4px 8px;">Email:</td><td>${email}</td></tr>
           </table>
           <p style="margin-top: 20px; font-size: 0.9rem; color: #555;">
-            This email contains a resume attachment. Please review the candidate's application.
+            This email contains a resume attachment.
           </p>
         </div>
       </div>
@@ -162,56 +157,43 @@ app.post("/general-application", upload.single("resume"), async (req, res) => {
       replyTo: email,
       subject: `General Resume Submission — ${name}`,
       html,
-      attachments: resume
-        ? [
-            {
-              filename: resume.originalname,
-              path: resume.path,
-            },
-          ]
-        : [],
+      attachments: [
+        {
+          filename: resume.originalname,
+          content: resume.buffer,
+        },
+      ],
     });
 
     res.json({ success: true });
   } catch (err) {
     console.error("General application error:", err);
     res.status(500).json({ success: false, error: err.message });
-  } finally {
-    if (resume?.path) {
-      fs.unlink(resume.path, (err) => {
-        if (err) console.error("Failed to delete file:", err);
-        else console.log("Uploaded file deleted:", resume.path);
-      });
-    }
   }
 });
 
 app.post("/apply-job", upload.single("resume"), async (req, res) => {
-  const resume = req.file;
-
   try {
+    const resume = req.file;
     const { name, email, message, jobTitle, jobLocation, jobType } = req.body;
+
+    if (!resume) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Resume is required" });
+    }
 
     const html = `
       <div style="font-family: Arial, sans-serif; color: #333;">
         <h2 style="color: #0d6efd;">New Job Application</h2>
         <table style="width: 100%; border-collapse: collapse;">
-          <tr>
-            <td style="font-weight: bold; padding: 4px 8px;">Name:</td>
-            <td style="padding: 4px 8px;">${name}</td>
-          </tr>
-          <tr>
-            <td style="font-weight: bold; padding: 4px 8px;">Email:</td>
-            <td style="padding: 4px 8px;">${email}</td>
-          </tr>
-          <tr>
-            <td style="font-weight: bold; padding: 4px 8px;">Job:</td>
-            <td style="padding: 4px 8px;">${jobTitle} (${jobLocation} • ${jobType})</td>
-          </tr>
-          <tr>
-            <td style="font-weight: bold; padding: 4px 8px;">Message:</td>
-            <td style="padding: 4px 8px;">${message || "—"}</td>
-          </tr>
+          <tr><td style="font-weight:bold;padding:4px 8px;">Name:</td><td>${name}</td></tr>
+          <tr><td style="font-weight:bold;padding:4px 8px;">Email:</td><td>${email}</td></tr>
+          <tr><td style="font-weight:bold;padding:4px 8px;">Job:</td>
+              <td>${jobTitle} (${jobLocation} • ${jobType})</td></tr>
+          <tr><td style="font-weight:bold;padding:4px 8px;">Message:</td><td>${
+            message || "—"
+          }</td></tr>
         </table>
         <p style="margin-top: 20px; font-size: 0.9rem; color: #666;">
           This message was sent via WMSols Careers Portal.
@@ -225,27 +207,18 @@ app.post("/apply-job", upload.single("resume"), async (req, res) => {
       replyTo: email,
       subject: `Job Application — ${jobTitle}`,
       html,
-      attachments: resume
-        ? [
-            {
-              filename: resume.originalname,
-              path: resume.path,
-            },
-          ]
-        : [],
+      attachments: [
+        {
+          filename: resume.originalname,
+          content: resume.buffer,
+        },
+      ],
     });
 
     res.json({ success: true });
   } catch (err) {
     console.error("Apply job error:", err);
     res.status(500).json({ success: false, error: err.message });
-  } finally {
-    if (resume?.path) {
-      fs.unlink(resume.path, (err) => {
-        if (err) console.error("Failed to delete file:", err);
-        else console.log("Uploaded file deleted:", resume.path);
-      });
-    }
   }
 });
 
